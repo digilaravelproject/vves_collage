@@ -15,7 +15,28 @@
                     </li>
                 </ol>
             </nav>
-            <h1 class="text-3xl font-bold text-slate-800">Review Request</h1>
+            @php
+                $recordName = $pendingAction->model
+                    ? ($pendingAction->model->name ?? $pendingAction->model->title ?? ('Record #' . $pendingAction->model_id))
+                    : 'a new ' . class_basename($pendingAction->model_type);
+                $actionLabel = match($pendingAction->action) {
+                    'CREATE' => 'Create New',
+                    'UPDATE' => 'Update',
+                    'DELETE' => 'Delete',
+                    'BULK_CREATE' => 'Add Multiple',
+                    default => $pendingAction->action,
+                };
+            @endphp
+            <h1 class="text-3xl font-bold text-slate-800">{{ $actionLabel }}: {{ $recordName }}</h1>
+            <p class="text-slate-500 text-sm mt-1">
+                @if($pendingAction->action === 'DELETE')
+                    You are reviewing the deletion of this record. After approval, it will be permanently removed from the site.
+                @elseif($pendingAction->action === 'CREATE')
+                    You are reviewing a new record. After approval, it will go live on the site.
+                @else
+                    You are reviewing changes to this record. After approval, the new values will go live on the site.
+                @endif
+            </p>
         </div>
         @if(auth()->user()->can('workflow.approve') && $pendingAction->maker_id !== auth()->id() && $pendingAction->status === 'pending')
         <div class="flex gap-4">
@@ -48,7 +69,20 @@
                 </div>
                 <div class="p-6">
                     <div class="grid grid-cols-1 gap-6">
-                        @php $hasAnyChangedField = false; @endphp
+                        @php
+                            $hasAnyChangedField = false;
+                            $fieldLabels = [
+                                'slug' => 'Web Link Name (Slug)',
+                                'status' => 'Status',
+                                'is_active' => 'Status',
+                                'active' => 'Status',
+                                'logo' => 'Logo',
+                                'banner' => 'Banner Image',
+                                'video_url' => 'Video Link',
+                                'created_at' => 'Created Date',
+                                'updated_at' => 'Last Updated',
+                            ];
+                        @endphp
                         @foreach($proposedData as $key => $value)
                             @if(!in_array($key, ['_token', '_method', 'id', 'status_toggle_present']))
                                 @php
@@ -67,7 +101,7 @@
                                 @if($isChanged)
                                     @php $hasAnyChangedField = true; @endphp
                                     <div class="border-b border-slate-100 pb-4 last:border-0 last:pb-0">
-                                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">{{ str_replace('_', ' ', $key) }}</label>
+                                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">{{ $fieldLabels[$key] ?? str_replace('_', ' ', $key) }}</label>
                                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             {{-- Current State --}}
                                             <div class="p-3 bg-slate-50 rounded-lg border border-slate-100">
@@ -129,10 +163,15 @@
                         @endforeach
 
                         @if(!$hasAnyChangedField)
-                            <div class="text-center py-6 text-slate-500">
-                                <i class="bi bi-info-circle text-3xl mb-2 text-slate-400 block"></i>
-                                <span class="font-medium text-slate-600 block">No fields were modified</span>
-                                <span class="text-xs text-slate-400">Only metadata, timestamps, or system attributes were updated.</span>
+                            <div class="text-center py-8">
+                                <div class="mx-auto h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center mb-3">
+                                    <i class="bi bi-info-circle text-2xl text-slate-400"></i>
+                                </div>
+                                <p class="font-semibold text-slate-700">No visible changes found in this request</p>
+                                <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
+                                    The requested values look the same as what is currently live. This request may only affect system information, or it may be a duplicate.
+                                    If you are not sure, it is safer to <strong>Reject</strong> it and ask the requester to clarify.
+                                </p>
                             </div>
                         @endif
                     </div>
@@ -210,6 +249,59 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Documents & Images in this Record -->
+            @php
+                $viewableFiles = [];
+                foreach (['Current' => ($currentData ?: []), 'Proposed' => ($proposedData ?: [])] as $sourceLabel => $sourceData) {
+                    foreach ($sourceData as $fk => $fv) {
+                        $fileKey = (str_contains($fk, 'image') || str_contains($fk, 'photo') || str_contains($fk, 'pdf') || str_contains($fk, 'document') || str_contains($fk, 'logo') || str_contains($fk, 'banner') || str_contains($fk, 'file')) ? $fk : null;
+                        if (!$fileKey) continue;
+                        $items = is_array($fv) ? array_filter($fv, fn($i) => is_string($i)) : (is_string($fv) ? [$fv] : []);
+                        foreach ($items as $fval) {
+                            $viewableFiles[] = ['source' => $sourceLabel, 'key' => $fk, 'path' => $fval];
+                        }
+                    }
+                }
+            @endphp
+            @if(count($viewableFiles))
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-6">
+                    <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Documents &amp; Images</h4>
+                    <p class="text-xs text-slate-400 mb-4">Files attached to this record. Click any file to open it in a new tab.</p>
+                    <div class="space-y-3">
+                        @foreach($viewableFiles as $f)
+                            @php
+                                $fSrc = (str_starts_with($f['path'], 'http') || str_starts_with($f['path'], '//'))
+                                    ? $f['path']
+                                    : asset('storage/' . $f['path']);
+                                $fIsImage = preg_match('/\.(jpg|jpeg|png|gif|webp|bmp)$/i', $f['path']);
+                            @endphp
+                            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                                @if($fIsImage)
+                                    <img src="{{ $fSrc }}" alt="{{ $f['key'] }}" class="h-12 w-12 object-cover rounded-lg border">
+                                @else
+                                    <div class="h-12 w-12 rounded-lg bg-indigo-100 flex items-center justify-center text-indigo-600 text-lg">
+                                        <i class="bi bi-file-earmark"></i>
+                                    </div>
+                                @endif
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-xs font-bold text-slate-700 truncate">{{ $f['source'] }}: {{ $f['key'] }}</p>
+                                    <a href="{{ $fSrc }}" target="_blank" class="text-xs text-indigo-600 underline font-medium">View file</a>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+            @else
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-6">
+                    <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Documents &amp; Images</h4>
+                    <p class="text-xs text-slate-400">This record has no attached documents or images.</p>
+                </div>
+            </div>
+            @endif
 
             <!-- Security Notice -->
             <div class="bg-indigo-900 rounded-2xl p-6 text-white shadow-xl shadow-indigo-100 relative overflow-hidden">
