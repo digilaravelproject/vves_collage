@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="container-fluid px-4 py-8">
-    <div class="mb-8 flex items-center justify-between">
+    <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
             <nav class="flex mb-2" aria-label="Breadcrumb">
                 <ol class="flex items-center space-x-2">
@@ -56,7 +56,6 @@
                 }
                 $hasAnyChangedField = count($changedKeys) > 0;
             @endphp
-            <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
             <div class="min-w-0">
             <h1 class="text-3xl font-bold text-slate-800">{{ $actionLabel }}: {{ $recordName }}</h1>
             <p class="text-slate-500 text-sm mt-1">
@@ -87,8 +86,9 @@
                 @endif
             @endif
             </div>
+            </div>
             @if(auth()->user()->can('workflow.approve') && $pendingAction->maker_id !== auth()->id() && $pendingAction->status === 'pending')
-            <div class="flex gap-4 shrink-0">
+            <div class="flex flex-wrap gap-4 shrink-0">
             <button type="button" onclick="const m = document.getElementById('rejectModal'); m.classList.remove('hidden'); m.classList.add('flex');" class="px-6 py-2.5 bg-white border border-rose-600 text-rose-600 font-semibold rounded-xl hover:bg-rose-50 transition-all duration-300">
                 @if($pendingAction->action !== 'CREATE' && $pendingAction->action !== 'DELETE' && !$hasAnyChangedField)
                     Reject &amp; Clarify
@@ -104,7 +104,6 @@
             </form>
             </div>
             @endif
-            </div>
             </div>
 
     @if(session('error'))
