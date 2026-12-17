@@ -77,7 +77,7 @@
                                                         <span class="text-slate-400 italic">[New Record]</span>
                                                     @else
                                                         @php $currentVal = ($currentData && isset($currentData[$key])) ? $currentData[$key] : null; @endphp
-                                                        @if(str_contains($key, 'image') || str_contains($key, 'photo') || str_contains($key, 'pdf'))
+                                                        @if((str_contains($key, 'image') || str_contains($key, 'photo') || str_contains($key, 'pdf')) && !is_array($currentVal))
                                                             @if($currentVal)
                                                                 <a href="{{ asset('storage/'.$currentVal) }}" target="_blank" class="text-blue-600 underline">View Current File</a>
                                                             @else
@@ -90,7 +90,7 @@
                                                                 {{ ($currentVal == 1 || $currentVal === true || $currentVal === 'true' || $currentVal === '1') ? 'Active' : 'Disabled' }}
                                                             </span>
                                                         @else
-                                                            {{ $currentVal ?? '[Empty]' }}
+                                                            {{ is_string($currentVal) || is_numeric($currentVal) ? $currentVal : ($currentVal ?? '[Empty]') }}
                                                         @endif
                                                     @endif
                                                 </div>
@@ -100,7 +100,7 @@
                                             <div class="p-3 bg-emerald-50 rounded-lg border border-emerald-100">
                                                 <span class="text-xs font-bold text-emerald-400 block mb-1 uppercase">Proposed</span>
                                                 <div class="text-sm text-emerald-900 font-semibold">
-                                                    @if(str_contains($key, 'image') || str_contains($key, 'photo') || str_contains($key, 'pdf'))
+                                                    @if((str_contains($key, 'image') || str_contains($key, 'photo') || str_contains($key, 'pdf')) && !is_array($value))
                                                         @if($value)
                                                             <div class="flex flex-col gap-2">
                                                                 @if(str_contains($key, 'image') || str_contains($key, 'photo'))
@@ -118,7 +118,7 @@
                                                             {{ ($value == 1 || $value === true || $value === 'true' || $value === '1') ? 'Active' : 'Disabled' }}
                                                         </span>
                                                     @else
-                                                        {{ $value === true ? 'TRUE' : ($value === false ? 'FALSE' : ($value ?? '[Empty]')) }}
+                                                        {{ is_string($value) || is_numeric($value) ? $value : ($value === true ? 'TRUE' : ($value === false ? 'FALSE' : ($value ?? '[Empty]'))) }}
                                                     @endif
                                                 </div>
                                             </div>
