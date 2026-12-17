@@ -26,7 +26,38 @@
                     'BULK_CREATE' => 'Add Multiple',
                     default => $pendingAction->action,
                 };
+
+                // Human-friendly labels for common technical field names
+                $fieldLabels = [
+                    'slug' => 'Web Link Name (Slug)',
+                    'status' => 'Status',
+                    'is_active' => 'Status',
+                    'active' => 'Status',
+                    'logo' => 'Logo',
+                    'banner' => 'Banner Image',
+                    'banner_image' => 'Banner Image',
+                    'video_url' => 'Video Link',
+                    'created_at' => 'Created Date',
+                    'updated_at' => 'Last Updated',
+                ];
+
+                // Which fields actually differ (used for the top-of-page summary)
+                $changedKeys = [];
+                $proposedKeys = $pendingAction->action === 'CREATE'
+                    ? array_keys($proposedData ?: [])
+                    : array_diff(array_keys($proposedData ?: []), ['_token', '_method', 'id', 'status_toggle_present']);
+                foreach ($proposedKeys as $ck) {
+                    if ($pendingAction->action === 'CREATE') { $changedKeys[] = $ck; continue; }
+                    $cv = ($currentData && isset($currentData[$ck])) ? $currentData[$ck] : null;
+                    $pv = $proposedData[$ck];
+                    $cvN = is_array($cv) ? json_encode($cv) : ((($cv === null || $cv === '') ? null : trim((string)$cv)));
+                    $pvN = is_array($pv) ? json_encode($pv) : ((($pv === null || $pv === '') ? null : trim((string)$pv)));
+                    if ($cvN !== $pvN) { $changedKeys[] = $ck; }
+                }
+                $hasAnyChangedField = count($changedKeys) > 0;
             @endphp
+            <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+            <div class="min-w-0">
             <h1 class="text-3xl font-bold text-slate-800">{{ $actionLabel }}: {{ $recordName }}</h1>
             <p class="text-slate-500 text-sm mt-1">
                 @if($pendingAction->action === 'DELETE')
@@ -37,21 +68,44 @@
                     You are reviewing changes to this record. After approval, the new values will go live on the site.
                 @endif
             </p>
-        </div>
-        @if(auth()->user()->can('workflow.approve') && $pendingAction->maker_id !== auth()->id() && $pendingAction->status === 'pending')
-        <div class="flex gap-4">
+
+            {{-- Top summary: what happens on approval --}}
+            @if($pendingAction->action !== 'CREATE' && $pendingAction->action !== 'DELETE')
+                @if($hasAnyChangedField)
+                    <div class="mt-3 inline-flex items-start gap-2 max-w-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 text-sm">
+                        <i class="bi bi-check-circle-fill mt-0.5"></i>
+                        <span><strong>{{ count($changedKeys) }}</strong> field{{ count($changedKeys) > 1 ? 's are' : ' is' }} different: <strong>{{ collect($changedKeys)->map(fn($k) => $fieldLabels[$k] ?? str_replace('_', ' ', ucfirst($k)))->join(', ') }}</strong>. Approving will publish these.</span>
+                    </div>
+                @else
+                    <div class="mt-3 flex items-start gap-3 max-w-2xl bg-amber-50 border border-amber-300 rounded-xl px-4 py-3">
+                        <i class="bi bi-exclamation-triangle-fill text-amber-500 text-lg mt-0.5"></i>
+                        <div>
+                            <p class="text-sm font-bold text-amber-800">No visible changes found</p>
+                            <p class="text-xs text-amber-700 leading-relaxed mt-0.5">The requested values look the same as what is already live. This request may only affect system information, or it may be a duplicate. If you are not sure, it is safer to <strong>Reject</strong> it and ask the requester to clarify.</p>
+                        </div>
+                    </div>
+                @endif
+            @endif
+            </div>
+            @if(auth()->user()->can('workflow.approve') && $pendingAction->maker_id !== auth()->id() && $pendingAction->status === 'pending')
+            <div class="flex gap-4 shrink-0">
             <button type="button" onclick="const m = document.getElementById('rejectModal'); m.classList.remove('hidden'); m.classList.add('flex');" class="px-6 py-2.5 bg-white border border-rose-600 text-rose-600 font-semibold rounded-xl hover:bg-rose-50 transition-all duration-300">
-                Reject Change
+                @if($pendingAction->action !== 'CREATE' && $pendingAction->action !== 'DELETE' && !$hasAnyChangedField)
+                    Reject &amp; Clarify
+                @else
+                    Reject Change
+                @endif
             </button>
-            <form action="{{ route('admin.workflow.approve', $pendingAction) }}" method="POST" onsubmit="return confirm('Are you sure you want to approve and apply these changes live?')">
+            <form action="{{ route('admin.workflow.approve', $pendingAction) }}" method="POST" onsubmit="return confirm('@if($pendingAction->action !== "CREATE" && $pendingAction->action !== "DELETE" && !$hasAnyChangedField)\nNo changes were detected in this request. Are you sure you want to approve it anyway?@else\nAre you sure you want to approve and apply these changes live?@endif');">
                 @csrf
                 <button type="submit" class="px-6 py-2.5 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition-all duration-300">
                     Approve & Publish
                 </button>
             </form>
-        </div>
-        @endif
-    </div>
+            </div>
+            @endif
+            </div>
+            </div>
 
     @if(session('error'))
     <div class="bg-rose-50 border-l-4 border-rose-500 text-rose-700 p-4 mb-8 rounded-r-lg shadow-sm">
@@ -69,20 +123,7 @@
                 </div>
                 <div class="p-6">
                     <div class="grid grid-cols-1 gap-6">
-                        @php
-                            $hasAnyChangedField = false;
-                            $fieldLabels = [
-                                'slug' => 'Web Link Name (Slug)',
-                                'status' => 'Status',
-                                'is_active' => 'Status',
-                                'active' => 'Status',
-                                'logo' => 'Logo',
-                                'banner' => 'Banner Image',
-                                'video_url' => 'Video Link',
-                                'created_at' => 'Created Date',
-                                'updated_at' => 'Last Updated',
-                            ];
-                        @endphp
+                        @php $hasAnyChangedField = count($changedKeys) > 0; @endphp
                         @foreach($proposedData as $key => $value)
                             @if(!in_array($key, ['_token', '_method', 'id', 'status_toggle_present']))
                                 @php
